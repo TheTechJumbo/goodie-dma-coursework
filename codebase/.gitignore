@@ -4,6 +4,7 @@
 /tests/bus_test
 /tests/cpu_test
 /tests/metrics_test
+/tests/sleep_probe
 /tests/queue_test
 /tests/memory_test
 /tests/memory_test_4

@@ -5,7 +5,7 @@ program := dma-sim
 objects := main.o config.o queue.o memory.o metrics.o bus.o dma.o cpu.o output.o
 tests := tests/queue_test tests/memory_test tests/bus_test tests/cpu_test tests/metrics_test
 timing_tests := tests/memory_test_4 tests/memory_test_16
-test_objects := $(addsuffix .o,$(tests))
+test_objects := $(addsuffix .o,$(tests) tests/sleep_probe)
 dependencies := $(objects:.o=.d) $(test_objects:.o=.d)
 
 .PHONY: all test clean
@@ -26,6 +26,11 @@ tests/memory_test: tests/memory_test.o memory.o
 
 tests/metrics_test: tests/metrics_test.o metrics.o memory.o
 	$(CC) $(LDFLAGS) -o $@ $^ $(LDLIBS)
+
+# Optional clock diagnostics, kept out of the simulator and make test.
+tests/sleep_probe: tests/sleep_probe.o $(objects)
+	$(CC) $(LDFLAGS) -pthread -Wl,--wrap=clock_nanosleep,--wrap=metrics_complete \
+	    -Wl,--wrap=bus_delay,--wrap=metrics_summarize -o $@ $^ $(LDLIBS)
 
 tests/cpu_test: tests/cpu_test.o cpu.o memory.o metrics.o queue.o
 	$(CC) $(LDFLAGS) -o $@ $^ $(LDLIBS)
@@ -54,6 +59,6 @@ test: $(program) $(tests) $(timing_tests)
 	timeout 5 ./$(program) -n 8 -D 2 -q 1 -t 1 -S 0
 
 clean:
-	$(RM) $(program) $(tests) $(timing_tests) $(objects) $(test_objects) $(dependencies)
+	$(RM) $(program) $(tests) $(timing_tests) tests/sleep_probe $(objects) $(test_objects) $(dependencies)
 
 -include $(dependencies)

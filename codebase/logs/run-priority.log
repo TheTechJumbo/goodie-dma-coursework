@@ -1,0 +1,304 @@
+ELE430 candidate=000000000 host=[redacted] started=2026-12-26 23:06:00 +0000
+Configuration n=8 D=2 q=2 p=priority t=2 s S=42 csv=off trace=on
+Cycle=100 us warm-up limit=10000 cycles bus width=8 bytes wait states=6/6
+Memory=65536 bytes in 2 segments of 32768 bytes, cache=4096 bytes, line=64 bytes, word=4 bytes
+Cycle costs arbitration=1 address=1 data=8 lookup=1 delivery=1, CPU batch limit=200 cycles
+CPU compute=1–5 cycles stores=20% local=97% region=2048 bytes stride=4096 bytes, DMA idle=60–140 cycles writes=50%
+Status cycle=10004 queued=2 completed=423
+
+Overall
+  warmup_cycles                            10000
+  measured_cycles                          10000
+  integrity_failures                       0
+  mean_queue_depth                         1.9484876
+  max_queue_depth                          2
+  data_utilisation_fraction                0.3488
+  bandwidth_bytes_per_cycle                2.7904
+  peak_bytes_per_cycle                     8
+  completed                                436
+  fills                                    262
+  write_backs                              91
+  dma_reads                                37
+  dma_writes                               46
+  transactions_per_1000_cycles             43.6
+  bus_utilisation_fraction                 0.97700004
+  mean_nominal_service_cycles              16
+  mean_queueing_cycles                     134.73412
+  max_queueing_cycles                      649.69065
+  mean_residence_cycles                    44.672642
+  lifetime_attempted                       866
+  lifetime_admitted                        862
+  lifetime_granted                         860
+  lifetime_completed                       860
+  lifetime_still_queued                    2
+  accesses                                 6517
+  misses                                   262
+  dirty_victims                            91
+  miss_rate                                0.040202547
+  dirty_victim_fraction                    0.34732824
+  measured_amat_cycles                     7.7187195
+  formula_amat_cycles                      1.906859
+
+Segment0
+  bus_utilisation_fraction                 0.45071286
+
+Segment1
+  bus_utilisation_fraction                 0.52628718
+
+CPU latency
+  samples                                  262
+  mean_cycles                              166.12174
+  p95_cycles                               296.29118
+  max_cycles                               673.74846
+
+DMA latency
+  samples                                  83
+  mean_cycles                              130.96744
+  p95_cycles                               236.32842
+  max_cycles                               328.9777
+
+DMA0
+  completed                                40
+  fills                                    0
+  write_backs                              0
+  dma_reads                                15
+  dma_writes                               25
+  transactions_per_1000_cycles             4
+  bus_utilisation_fraction                 0.089390434
+  mean_nominal_service_cycles              16
+  mean_queueing_cycles                     111.33062
+  max_queueing_cycles                      221.91821
+  mean_residence_cycles                    22.250817
+  lifetime_attempted                       78
+  lifetime_admitted                        78
+  lifetime_granted                         77
+  lifetime_completed                       77
+  lifetime_still_queued                    1
+
+DMA1
+  completed                                43
+  fills                                    0
+  write_backs                              0
+  dma_reads                                22
+  dma_writes                               21
+  transactions_per_1000_cycles             4.3
+  bus_utilisation_fraction                 0.11898688
+  mean_nominal_service_cycles              16
+  mean_queueing_cycles                     100.77441
+  max_queueing_cycles                      311.83447
+  mean_residence_cycles                    23.425388
+  lifetime_attempted                       80
+  lifetime_admitted                        80
+  lifetime_granted                         80
+  lifetime_completed                       80
+  lifetime_still_queued                    0
+
+CPU0
+  completed                                46
+  fills                                    33
+  write_backs                              13
+  dma_reads                                0
+  dma_writes                               0
+  transactions_per_1000_cycles             4.6
+  bus_utilisation_fraction                 0.10327556
+  mean_nominal_service_cycles              16
+  mean_queueing_cycles                     151.37037
+  max_queueing_cycles                      353.43918
+  mean_residence_cycles                    48.681747
+  lifetime_attempted                       91
+  lifetime_admitted                        91
+  lifetime_granted                         90
+  lifetime_completed                       90
+  lifetime_still_queued                    1
+  accesses                                 653
+  misses                                   33
+  dirty_victims                            13
+  miss_rate                                0.050535988
+  dirty_victim_fraction                    0.39393939
+  measured_amat_cycles                     9.6458468
+  formula_amat_cycles                      2.1776417
+
+CPU1
+  completed                                41
+  fills                                    31
+  write_backs                              10
+  dma_reads                                0
+  dma_writes                               0
+  transactions_per_1000_cycles             4.1
+  bus_utilisation_fraction                 0.089163309
+  mean_nominal_service_cycles              16
+  mean_queueing_cycles                     149.43748
+  max_queueing_cycles                      335.82099
+  mean_residence_cycles                    58.229419
+  lifetime_attempted                       85
+  lifetime_admitted                        84
+  lifetime_granted                         84
+  lifetime_completed                       84
+  lifetime_still_queued                    0
+  accesses                                 886
+  misses                                   31
+  dirty_victims                            10
+  miss_rate                                0.034988713
+  dirty_victim_fraction                    0.32258065
+  measured_amat_cycles                     7.0691136
+  formula_amat_cycles                      1.775395
+
+CPU2
+  completed                                38
+  fills                                    29
+  write_backs                              9
+  dma_reads                                0
+  dma_writes                               0
+  transactions_per_1000_cycles             3.8
+  bus_utilisation_fraction                 0.073906252
+  mean_nominal_service_cycles              16
+  mean_queueing_cycles                     145.78486
+  max_queueing_cycles                      649.69065
+  mean_residence_cycles                    50.981958
+  lifetime_attempted                       83
+  lifetime_admitted                        83
+  lifetime_granted                         83
+  lifetime_completed                       83
+  lifetime_still_queued                    0
+  accesses                                 920
+  misses                                   29
+  dirty_victims                            9
+  miss_rate                                0.031521739
+  dirty_victim_fraction                    0.31034483
+  measured_amat_cycles                     6.4565059
+  formula_amat_cycles                      1.6923913
+
+CPU3
+  completed                                41
+  fills                                    31
+  write_backs                              10
+  dma_reads                                0
+  dma_writes                               0
+  transactions_per_1000_cycles             4.1
+  bus_utilisation_fraction                 0.091331629
+  mean_nominal_service_cycles              16
+  mean_queueing_cycles                     151.39696
+  max_queueing_cycles                      287.65117
+  mean_residence_cycles                    50.317516
+  lifetime_attempted                       88
+  lifetime_admitted                        87
+  lifetime_granted                         87
+  lifetime_completed                       87
+  lifetime_still_queued                    0
+  accesses                                 840
+  misses                                   31
+  dirty_victims                            10
+  miss_rate                                0.036904762
+  dirty_victim_fraction                    0.32258065
+  measured_amat_cycles                     7.4821099
+  formula_amat_cycles                      1.8178571
+
+CPU4
+  completed                                44
+  fills                                    32
+  write_backs                              12
+  dma_reads                                0
+  dma_writes                               0
+  transactions_per_1000_cycles             4.4
+  bus_utilisation_fraction                 0.1058534
+  mean_nominal_service_cycles              16
+  mean_queueing_cycles                     136.79442
+  max_queueing_cycles                      415.86105
+  mean_residence_cycles                    48.806517
+  lifetime_attempted                       86
+  lifetime_admitted                        86
+  lifetime_granted                         86
+  lifetime_completed                       86
+  lifetime_still_queued                    0
+  accesses                                 871
+  misses                                   32
+  dirty_victims                            12
+  miss_rate                                0.03673938
+  dirty_victim_fraction                    0.375
+  measured_amat_cycles                     7.0886182
+  formula_amat_cycles                      1.8450057
+
+CPU5
+  completed                                42
+  fills                                    32
+  write_backs                              10
+  dma_reads                                0
+  dma_writes                               0
+  transactions_per_1000_cycles             4.2
+  bus_utilisation_fraction                 0.09071635
+  mean_nominal_service_cycles              16
+  mean_queueing_cycles                     134.10652
+  max_queueing_cycles                      319.63515
+  mean_residence_cycles                    47.632102
+  lifetime_attempted                       89
+  lifetime_admitted                        88
+  lifetime_granted                         88
+  lifetime_completed                       88
+  lifetime_still_queued                    0
+  accesses                                 929
+  misses                                   32
+  dirty_victims                            10
+  miss_rate                                0.03444564
+  dirty_victim_fraction                    0.3125
+  measured_amat_cycles                     6.3054072
+  formula_amat_cycles                      1.7578041
+
+CPU6
+  completed                                48
+  fills                                    36
+  write_backs                              12
+  dma_reads                                0
+  dma_writes                               0
+  transactions_per_1000_cycles             4.8
+  bus_utilisation_fraction                 0.099199551
+  mean_nominal_service_cycles              16
+  mean_queueing_cycles                     141.07507
+  max_queueing_cycles                      451.13098
+  mean_residence_cycles                    45.315437
+  lifetime_attempted                       89
+  lifetime_admitted                        89
+  lifetime_granted                         89
+  lifetime_completed                       89
+  lifetime_still_queued                    0
+  accesses                                 653
+  misses                                   36
+  dirty_victims                            12
+  miss_rate                                0.055130168
+  dirty_victim_fraction                    0.33333333
+  measured_amat_cycles                     10.466536
+  formula_amat_cycles                      2.2312404
+
+CPU7
+  completed                                53
+  fills                                    38
+  write_backs                              15
+  dma_reads                                0
+  dma_writes                               0
+  transactions_per_1000_cycles             5.3
+  bus_utilisation_fraction                 0.11517668
+  mean_nominal_service_cycles              16
+  mean_queueing_cycles                     126.36692
+  max_queueing_cycles                      309.72138
+  mean_residence_cycles                    49.616462
+  lifetime_attempted                       97
+  lifetime_admitted                        96
+  lifetime_granted                         96
+  lifetime_completed                       96
+  lifetime_still_queued                    0
+  accesses                                 765
+  misses                                   38
+  dirty_victims                            15
+  miss_rate                                0.049673203
+  dirty_victim_fraction                    0.39473684
+  measured_amat_cycles                     8.6920354
+  formula_amat_cycles                      2.1581699
+
+Debug extract: one CPU posts a victim before its fill.
+trace cycle=3306.428 event=attempt initiator=CPU0 attempt=17 sequence=0 kind=write-back address=0x03c0 queued=2
+trace cycle=3434.348 event=admit initiator=CPU0 attempt=17 sequence=157 kind=write-back address=0x03c0 queued=2
+trace cycle=3434.417 event=attempt initiator=CPU0 attempt=18 sequence=0 kind=fill address=0xc3c0 queued=2
+trace cycle=3515.809 event=grant initiator=CPU0 attempt=17 sequence=157 kind=write-back address=0x03c0 queued=1
+trace cycle=3534.563 event=complete initiator=CPU0 attempt=17 sequence=157 kind=write-back address=0x03c0 queued=2
+trace cycle=3606.475 event=admit initiator=CPU0 attempt=18 sequence=163 kind=fill address=0xc3c0 queued=2
+trace cycle=3642.547 event=grant initiator=CPU0 attempt=18 sequence=163 kind=fill address=0xc3c0 queued=1
+trace cycle=3659.257 event=complete initiator=CPU0 attempt=18 sequence=163 kind=fill address=0xc3c0 queued=2

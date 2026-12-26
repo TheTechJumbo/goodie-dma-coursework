@@ -10,6 +10,45 @@ block on an empty queue, a full queue, completion and timed delays before
 triggering shutdown. A final one-second run with `-n 8 -D 2 -q 1` has a
 five-second watchdog so a hang fails the test.
 
+## Checking the measurements
+
+After a default build, run `python3 tests/analytics.py` (standard library,
+about 45 seconds). Each five-second run includes one second of warm-up
+and four seconds of measurement. Seeds are 0, 1 and 2. One CPU without DMA checks AMAT against
+`1 + m × (17 + 16d)` and accesses per 1,000 cycles against
+`1000 / (3 + measured AMAT)`. The CPU budget allows six standard errors
+for the mean compute cost and one miss crossing warm-up. A slower CPU
+reduces offered load. The reported excess also includes wake-up and
+submission overhead.
+
+The script checks Little’s law and utilisation here and with eight CPUs,
+two DMA engines and two queue slots under FIFO and priority. It compares
+mean depth with throughput times admission-to-grant residence, and busy
+fraction with the sum of each initiator’s throughput times **16 nominal
+cycles**. It reports raw errors and fails if trace intervals cannot
+explain them through window boundaries and extra elapsed time. Each
+interval allows 0.001 cycle for trace rounding. No transfer may finish
+early, and at least one per run must finish within two cycles of nominal
+service. Tracing adds overhead. Use these runs to check accounting and
+run performance experiments with tracing off.
+
+For a direct timing check, build a separate executable with GNU linker
+wrappers and run without tracing.
+
+```sh
+make tests/sleep_probe
+./tests/sleep_probe -C -n 1 -D 0 -q 8 -p fifo -S 0 -t 5 > probe.csv
+```
+
+The probe writes two means to stderr in cycles. For bus transfers completed
+in the measurement window it samples the clock immediately after sleep
+and subtracts the requested absolute deadline. With one CPU and no DMA
+it also measures the elapsed time of each complete CPU delay inside the
+window minus the cycles owed, including lock and wake-up overhead.
+Multiply the bus mean by transfers per cycle to estimate how much late
+wake-up contributes to the utilisation gap. See section 7 of `test.log`
+for the results and a repeat with a longer cycle.
+
 ## Cache and workload
 
 Each CPU has a private 4 KiB direct-mapped cache of 64-byte lines. A store
@@ -115,3 +154,16 @@ After all joins and before
 utilisations are fractions. Empty populations have zero counts and zero
 statistics. `make test` checks the arithmetic with synthetic timestamps
 and the request transitions with real threads.
+
+## Submission files and clean build
+
+Run `make` to build and `make test` to run the automated suite.
+For example, run `./dma-sim -n 1 -D 0 -q 8 -p fifo -t 2 -S 0`.
+The logs directory contains a single-CPU FIFO run and an eight-CPU,
+two-DMA priority run. The latter includes a short trace of a posted
+write-back followed by its fill. Host names are redacted in saved logs.
+The full test log, including ThreadSanitizer results, is in `test.log`.
+
+To check an extracted submission, use a new empty directory, extract the
+archive there, then run `make clean && make CC=gcc-13 && make test CC=gcc-13`.
+The suite requires Linux, GCC, GNU make, Python 3 and coreutils.

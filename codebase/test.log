@@ -1,0 +1,671 @@
+ELE430  |  Unit and functional test log  |  26 December 2026
+Linux Mint 22.3, x86_64, Linux 6.14.0-37-generic, GCC 13.3.0, Python 3.12.3
+Candidate number pending (000000000 is the build placeholder).
+The host field is redacted because it contains a username.
+
+1. Clean build and test suite
+
+$ make clean && make test
+Build flags include -Wall -Wextra. No compiler warnings. Test output follows
+with the simulator summary limited to selected Overall rows.
+
+/bin/sh tests/cli.sh ./dma-sim
+CLI tests passed.
+./tests/queue_test
+Queue and arbitration tests passed (fifo, priority, rr).
+./tests/memory_test
+Memory tests passed (width 8, waits 6/6).
+./tests/memory_test_4
+Memory tests passed (width 4, waits 0/12).
+./tests/memory_test_16
+Memory tests passed (width 16, waits 0/12).
+./tests/cpu_test
+CPU cache hits, misses, dirty eviction and cycle tests passed.
+./tests/metrics_test
+Warm-up, request intervals, occupancy, utilisation, AMAT and p95 tests passed.
+timeout 10 ./tests/bus_test
+Bus admission, posted write-back, fill completion, shutdown and seeded DMA tests passed.
+timeout 5 ./dma-sim -n 8 -D 2 -q 1 -t 1 -S 0
+ELE430 candidate=000000000 host=[redacted] started=2026-12-26 21:05:27 +0000
+Configuration n=8 D=2 q=1 p=priority t=1 s S=0 csv=off trace=off
+Overall
+  integrity_failures                       0
+  max_queue_depth                          1
+  lifetime_attempted                       369
+  lifetime_admitted                        362
+  lifetime_granted                         361
+  lifetime_completed                       361
+  lifetime_still_queued                    1
+make test exit=0
+
+The queue tests exercise empty and full queues, ties and write-back before
+fill. Memory tests cover the segment boundary and reject torn lines and
+lines at the wrong address. The bus test blocks threads on an empty queue,
+a full queue, completion and timed waits, then checks their joins on stop.
+
+2. Contention and shutdown
+
+$ timeout 7 ./dma-sim -n 8 -D 2 -q "$q" -p "$policy" -t 2 -S "$seed" -C -v
+
+These short, traced runs check functionality. Scheduling affects the counts.
+The replay code below compares lifetime CSV counts with trace events for
+each initiator and the total. The queued column counts requests left at stop.
+Rejected attempts never entered the queue. maxQ is the peak measured depth.
+
+policy   q seed  tried admitted granted completed queued maxQ faults exit
+fifo     1    0    717      709     708       708      1    1      0    0
+fifo     1    1    815      809     808       808      1    1      0    0
+fifo     1    2    827      822     821       821      1    1      0    0
+fifo     2    0    870      865     863       863      2    2      0    0
+fifo     2    1    764      759     757       757      2    2      0    0
+fifo     2    2    773      769     767       767      2    2      0    0
+priority 1    0    912      907     906       906      1    1      0    0
+priority 1    1    967      963     962       962      1    1      0    0
+priority 1    2    788      784     783       783      1    1      0    0
+priority 2    0    938      931     929       929      2    2      0    0
+priority 2    1    825      822     820       820      2    2      0    0
+priority 2    2   1001      997     995       995      2    2      0    0
+rr       1    0   1044     1042    1041      1041      1    1      0    0
+rr       1    1   1010     1007    1006      1006      1    1      0    0
+rr       1    2   1015     1009    1009      1009      0    1      0    0
+rr       2    0    974      971     969       969      2    2      0    0
+rr       2    1   1006     1001     999       999      2    2      0    0
+rr       2    2    932      924     922       922      2    2      0    0
+
+All 18 runs reached capacity and exited normally before the watchdog.
+All 16,065 grants completed exactly once. No request was granted twice.
+All ten workers and the bus must join before main prints a summary.
+bus_accounted also compares admissions with grants plus actual queue
+entries for each initiator after those joins.
+
+3. Deliberate failure in a disposable copy
+
+Flipping one payload bit after every memory read caused the first read
+to fail in the unit test and the first fill to fail in the simulator.
+Both exit codes below were expected. The original sources were unchanged.
+
+tests/memory_test.c:36: failed: memory_read(&memory, address, &line) == MEMORY_OK
+memory_test exit=1
+Request 1 at 0x0700: corrupt line
+  integrity_failures                       1
+dma-sim exit=1
+
+4. Reproduction of sections 2 and 3
+
+Run these blocks from the source directory after section 1. Use Python
+with assertions enabled. Each printed matrix row passed every check.
+
+python3 - <<'PYTHON'
+import csv, itertools, subprocess
+from collections import Counter, defaultdict
+
+workers = [f'DMA{i}' for i in range(2)] + [f'CPU{i}' for i in range(8)]
+paths = ['attempt reject', 'attempt admit abandon', 'attempt admit grant complete']
+events = 'attempt admit grant complete abandon'.split()
+fields = 'attempted admitted granted completed still_queued'.split()
+print('policy   q seed  tried admitted granted completed queued maxQ faults exit')
+for p, q, s in itertools.product(['fifo', 'priority', 'rr'], [1, 2], [0, 1, 2]):
+    cmd = f'timeout 7 ./dma-sim -n 8 -D 2 -q {q} -p {p} -t 2 -S {s} -C -v'
+    run = subprocess.run(cmd.split(), capture_output=True, text=True, check=True)
+    rows = csv.DictReader(run.stdout.splitlines())
+    result = {(r['scope'], r['metric']): r['value'] for r in rows}
+    counts, history, owner = defaultdict(Counter), defaultdict(list), {}
+    for line in run.stderr.splitlines():
+        if not line.startswith('trace '):
+            continue
+        t = dict(pair.split('=') for pair in line.split()[1:])
+        who, event, seq = t['initiator'], t['event'], int(t['sequence'])
+        key = who, t['attempt']
+        assert who in workers and 0 <= int(t['queued']) <= q
+        if event == 'admit':
+            assert seq > 0 and seq not in owner
+            owner[seq] = key
+        if event in ('grant', 'complete', 'abandon'):
+            assert owner[seq] == key
+        history[key].append(event)
+        counts[who][event] += 1
+        counts['Overall'][event] += 1
+    assert all(' '.join(path) in paths for path in history.values())
+    for who in workers + ['Overall']:
+        values = [int(result[who, 'lifetime_' + f]) for f in fields]
+        assert values == [counts[who][event] for event in events]
+        tried, admitted, granted, done, queued = values
+        assert tried >= admitted == granted + queued and granted == done > 0
+    peak = int(result['Overall', 'max_queue_depth'])
+    faults = int(result['Overall', 'integrity_failures'])
+    assert queued <= peak == q and faults == 0
+    print(f'{p:8} {q} {s:4} {tried:6} {admitted:8} {granted:7} {done:9}'
+          f' {queued:6} {peak:4} {faults:6} {run.returncode:4}')
+PYTHON
+
+sh <<'SHELL'
+set -eu
+d=$(mktemp -d)
+trap 'rm -rf "$d"' EXIT
+cp -r Makefile *.c *.h tests "$d/"
+(
+    cd "$d"
+    sed -i '/^    \*line = memory->segments/a\    line->payload[0] ^= 1u;' memory.c
+    make -s clean
+    make -s all tests/memory_test
+    rc=0
+    ./tests/memory_test || rc=$?
+    echo "memory_test exit=$rc"
+    test "$rc" -eq 1
+    rc=0
+    timeout 5 ./dma-sim -n 1 -D 0 -t 1 -S 0 > result || rc=$?
+    grep -E '^  integrity_failures +1$' result
+    echo "dma-sim exit=$rc"
+    test "$rc" -eq 1
+)
+SHELL
+
+5. ThreadSanitizer on the full simulator
+
+In a separate clean copy, setarch -R disables address randomisation for
+this run. The build emitted no warnings. Full simulator stdout follows.
+
+$ make clean
+$ make CFLAGS='-std=c11 -O1 -g -fsanitize=thread' LDFLAGS='-fsanitize=thread'
+$ TSAN_OPTIONS=halt_on_error=1 timeout 10 setarch x86_64 -R ./dma-sim -n 8 -D 2 -q 2 -p priority -t 3 -S 42
+ELE430 candidate=000000000 host=[redacted] started=2026-12-26 21:05:34 +0000
+Configuration n=8 D=2 q=2 p=priority t=3 s S=42 csv=off trace=off
+Cycle=100 us warm-up limit=10000 cycles bus width=8 bytes wait states=6/6
+Memory=65536 bytes in 2 segments of 32768 bytes, cache=4096 bytes, line=64 bytes, word=4 bytes
+Cycle costs arbitration=1 address=1 data=8 lookup=1 delivery=1, CPU batch limit=200 cycles
+CPU compute=1–5 cycles stores=20% local=97% region=2048 bytes stride=4096 bytes, DMA idle=60–140 cycles writes=50%
+Status cycle=10004 queued=2 completed=260
+Status cycle=20003 queued=2 completed=671
+
+Overall
+  warmup_cycles                            10000
+  measured_cycles                          20000
+  integrity_failures                       0
+  mean_queue_depth                         1.9727989
+  max_queue_depth                          2
+  data_utilisation_fraction                0.3016
+  bandwidth_bytes_per_cycle                2.4128
+  peak_bytes_per_cycle                     8
+  completed                                754
+  fills                                    467
+  write_backs                              142
+  dma_reads                                72
+  dma_writes                               73
+  transactions_per_1000_cycles             37.7
+  bus_utilisation_fraction                 0.99475516
+  mean_nominal_service_cycles              16
+  mean_queueing_cycles                     162.44465
+  max_queueing_cycles                      769.93861
+  mean_residence_cycles                    50.60297
+  lifetime_attempted                       1022
+  lifetime_admitted                        1017
+  lifetime_granted                         1015
+  lifetime_completed                       1015
+  lifetime_still_queued                    2
+  accesses                                 10123
+  misses                                   467
+  dirty_victims                            141
+  miss_rate                                0.046132569
+  dirty_victim_fraction                    0.30192719
+  measured_amat_cycles                     10.208222
+  formula_amat_cycles                      2.0071125
+
+Segment0
+  bus_utilisation_fraction                 0.44831777
+
+Segment1
+  bus_utilisation_fraction                 0.5464374
+
+CPU latency
+  samples                                  467
+  mean_cycles                              198.60348
+  p95_cycles                               403.7126
+  max_cycles                               789.2026
+
+DMA latency
+  samples                                  145
+  mean_cycles                              157.20097
+  p95_cycles                               332.27988
+  max_cycles                               501.2814
+
+DMA0
+  completed                                72
+  fills                                    0
+  write_backs                              0
+  dma_reads                                34
+  dma_writes                               38
+  transactions_per_1000_cycles             3.6
+  bus_utilisation_fraction                 0.11073668
+  mean_nominal_service_cycles              16
+  mean_queueing_cycles                     130.03826
+  max_queueing_cycles                      336.89619
+  mean_residence_cycles                    22.185253
+  lifetime_attempted                       96
+  lifetime_admitted                        95
+  lifetime_granted                         95
+  lifetime_completed                       95
+  lifetime_still_queued                    0
+
+DMA1
+  completed                                73
+  fills                                    0
+  write_backs                              0
+  dma_reads                                38
+  dma_writes                               35
+  transactions_per_1000_cycles             3.65
+  bus_utilisation_fraction                 0.09263749
+  mean_nominal_service_cycles              16
+  mean_queueing_cycles                     128.04696
+  max_queueing_cycles                      446.41001
+  mean_residence_cycles                    24.691985
+  lifetime_attempted                       98
+  lifetime_admitted                        97
+  lifetime_granted                         97
+  lifetime_completed                       97
+  lifetime_still_queued                    0
+
+CPU0
+  completed                                77
+  fills                                    58
+  write_backs                              19
+  dma_reads                                0
+  dma_writes                               0
+  transactions_per_1000_cycles             3.85
+  bus_utilisation_fraction                 0.099766668
+  mean_nominal_service_cycles              16
+  mean_queueing_cycles                     173.55497
+  max_queueing_cycles                      669.27665
+  mean_residence_cycles                    54.567549
+  lifetime_attempted                       106
+  lifetime_admitted                        105
+  lifetime_granted                         104
+  lifetime_completed                       104
+  lifetime_still_queued                    1
+  accesses                                 1123
+  misses                                   58
+  dirty_victims                            19
+  miss_rate                                0.051647373
+  dirty_victim_fraction                    0.32758621
+  measured_amat_cycles                     11.209238
+  formula_amat_cycles                      2.1487088
+
+CPU1
+  completed                                71
+  fills                                    56
+  write_backs                              15
+  dma_reads                                0
+  dma_writes                               0
+  transactions_per_1000_cycles             3.55
+  bus_utilisation_fraction                 0.1022621
+  mean_nominal_service_cycles              16
+  mean_queueing_cycles                     169.61273
+  max_queueing_cycles                      451.56395
+  mean_residence_cycles                    54.186237
+  lifetime_attempted                       99
+  lifetime_admitted                        99
+  lifetime_granted                         98
+  lifetime_completed                       98
+  lifetime_still_queued                    1
+  accesses                                 1528
+  misses                                   56
+  dirty_victims                            15
+  miss_rate                                0.036649215
+  dirty_victim_fraction                    0.26785714
+  measured_amat_cycles                     8.1946421
+  formula_amat_cycles                      1.7801047
+
+CPU2
+  completed                                72
+  fills                                    57
+  write_backs                              15
+  dma_reads                                0
+  dma_writes                               0
+  transactions_per_1000_cycles             3.6
+  bus_utilisation_fraction                 0.081163991
+  mean_nominal_service_cycles              16
+  mean_queueing_cycles                     169.28004
+  max_queueing_cycles                      531.6486
+  mean_residence_cycles                    60.75894
+  lifetime_attempted                       99
+  lifetime_admitted                        99
+  lifetime_granted                         99
+  lifetime_completed                       99
+  lifetime_still_queued                    0
+  accesses                                 1432
+  misses                                   57
+  dirty_victims                            15
+  miss_rate                                0.039804469
+  dirty_victim_fraction                    0.26315789
+  measured_amat_cycles                     8.9480441
+  formula_amat_cycles                      1.8442737
+
+CPU3
+  completed                                80
+  fills                                    61
+  write_backs                              19
+  dma_reads                                0
+  dma_writes                               0
+  transactions_per_1000_cycles             4
+  bus_utilisation_fraction                 0.091545911
+  mean_nominal_service_cycles              16
+  mean_queueing_cycles                     160.73684
+  max_queueing_cycles                      526.97229
+  mean_residence_cycles                    59.798401
+  lifetime_attempted                       106
+  lifetime_admitted                        105
+  lifetime_granted                         105
+  lifetime_completed                       105
+  lifetime_still_queued                    0
+  accesses                                 1261
+  misses                                   61
+  dirty_victims                            19
+  miss_rate                                0.048374306
+  dirty_victim_fraction                    0.31147541
+  measured_amat_cycles                     9.6873057
+  formula_amat_cycles                      2.0634417
+
+CPU4
+  completed                                78
+  fills                                    58
+  write_backs                              20
+  dma_reads                                0
+  dma_writes                               0
+  transactions_per_1000_cycles             3.9
+  bus_utilisation_fraction                 0.10486052
+  mean_nominal_service_cycles              16
+  mean_queueing_cycles                     163.32191
+  max_queueing_cycles                      769.93861
+  mean_residence_cycles                    53.188638
+  lifetime_attempted                       107
+  lifetime_admitted                        107
+  lifetime_granted                         107
+  lifetime_completed                       107
+  lifetime_still_queued                    0
+  accesses                                 1263
+  misses                                   58
+  dirty_victims                            19
+  miss_rate                                0.045922407
+  dirty_victim_fraction                    0.32758621
+  measured_amat_cycles                     10.155753
+  formula_amat_cycles                      2.0213777
+
+CPU5
+  completed                                74
+  fills                                    55
+  write_backs                              19
+  dma_reads                                0
+  dma_writes                               0
+  transactions_per_1000_cycles             3.7
+  bus_utilisation_fraction                 0.13342861
+  mean_nominal_service_cycles              16
+  mean_queueing_cycles                     182.0607
+  max_queueing_cycles                      514.17383
+  mean_residence_cycles                    54.930307
+  lifetime_attempted                       99
+  lifetime_admitted                        99
+  lifetime_granted                         99
+  lifetime_completed                       99
+  lifetime_still_queued                    0
+  accesses                                 1225
+  misses                                   55
+  dirty_victims                            19
+  miss_rate                                0.044897959
+  dirty_victim_fraction                    0.34545455
+  measured_amat_cycles                     11.08592
+  formula_amat_cycles                      2.0114286
+
+CPU6
+  completed                                82
+  fills                                    65
+  write_backs                              17
+  dma_reads                                0
+  dma_writes                               0
+  transactions_per_1000_cycles             4.1
+  bus_utilisation_fraction                 0.09768313
+  mean_nominal_service_cycles              16
+  mean_queueing_cycles                     158.3604
+  max_queueing_cycles                      534.09645
+  mean_residence_cycles                    60.257387
+  lifetime_attempted                       110
+  lifetime_admitted                        109
+  lifetime_granted                         109
+  lifetime_completed                       109
+  lifetime_still_queued                    0
+  accesses                                 1194
+  misses                                   65
+  dirty_victims                            17
+  miss_rate                                0.054438861
+  dirty_victim_fraction                    0.26153846
+  measured_amat_cycles                     11.332094
+  formula_amat_cycles                      2.1532663
+
+CPU7
+  completed                                75
+  fills                                    57
+  write_backs                              18
+  dma_reads                                0
+  dma_writes                               0
+  transactions_per_1000_cycles             3.75
+  bus_utilisation_fraction                 0.080670058
+  mean_nominal_service_cycles              16
+  mean_queueing_cycles                     188.30114
+  max_queueing_cycles                      590.89894
+  mean_residence_cycles                    58.569124
+  lifetime_attempted                       102
+  lifetime_admitted                        102
+  lifetime_granted                         102
+  lifetime_completed                       102
+  lifetime_still_queued                    0
+  accesses                                 1097
+  misses                                   57
+  dirty_victims                            18
+  miss_rate                                0.051959891
+  dirty_victim_fraction                    0.31578947
+  measured_amat_cycles                     12.089024
+  formula_amat_cycles                      2.1458523
+
+stderr was empty. No ThreadSanitizer diagnostics in this run.
+exit=0
+
+6. Additional ThreadSanitizer checks
+
+In another clean copy, the full test suite passed under ThreadSanitizer,
+including the one-slot queue shutdown test.
+
+$ make clean
+$ TSAN_OPTIONS=halt_on_error=1:exitcode=66 timeout 40 setarch x86_64 -R make -s -j4 test CC=gcc-13 CFLAGS='-std=c11 -g -Wall -Wextra -Werror -pedantic -O2 -O1 -fsanitize=thread' LDFLAGS='-no-pie -fsanitize=thread'
+
+The trace checks with this binary covered fifo, priority and rr,
+queue depths 1 and 2, and seeds 0, 430 and 18446744073709551615.
+
+$ TSAN_OPTIONS=halt_on_error=1:exitcode=66 setarch x86_64 -R ./dma-sim -n 8 -D 2 -q "$q" -p "$policy" -S "$seed" -t 2 -C -v
+
+All 18 runs exited with status 0 within a 10-second watchdog per run.
+No ThreadSanitizer diagnostics or integrity failures occurred. Replaying
+the pending requests at each grant confirmed that all 17,954 selections
+matched the configured policy and each granted request completed once.
+
+7. Analytics and timing checks (coursework section 4.3)
+
+7.1 Default build, trace replay
+
+$ make clean
+$ make -s -j4 CC=gcc-13 all tests/sleep_probe
+$ python3 tests/analytics.py ./dma-sim
+
+Each five-second run discards the first second. X is completed transfers
+per cycle, including write-backs. R is mean admission-to-grant time in
+cycles. L integrates queue depth over time. U integrates bus busy time.
+The nominal prediction uses each initiator's rate and 1 + 1 + 6 + 64/8
+= 16 cycles per transfer. It never uses measured service as the input.
+For one CPU without DMA, m = misses/accesses and d = dirty victims/misses.
+Compare AMAT to 1 + m(17 + 16d) and CPU accesses per 1,000 cycles to
+1000/(3 + measured AMAT).
+
+PASS checks the counters against event times, allowing 0.001 cycle per
+interval for timestamp rounding. The raw differences below include real
+scheduling and trace overhead. Clipped queue and busy intervals at either
+edge need not equal the full intervals of transfers completed in-window.
+"edges" gives this contribution to each difference. See the README for
+the additional service and compute checks.
+
+Measured vs predicted, signed relative error. Window [10000,50000) cycles, service=16 cycles. Trace enabled, including its timing overhead.
+$ ./dma-sim -n 1 -D 0 -q 8 -p fifo -t 5 -S 0 -C -v
+  L vs X*R       0.132463 vs   0.132463  abs=0.000000  rel=+0.00%
+  U vs sum XiS   0.287934 vs   0.154800  abs=0.133134  rel=+86.00%
+  X=9.675/1000 R=13.6913 service=29.7607 excess=+13.7607 cycles  edges L=+0.000000 U=+0.000000  distinguishing grants=0
+  AMAT           3.052085 vs   2.088627  abs=0.963458  rel=+46.13%
+  CPU/1000     148.375000 vs 165.232314  abs=16.857314  rel=-10.20%
+  accesses=5935 misses=269 dirty=118 m=0.04532 d=0.43866 extra CPU cycles/access=+0.6876
+$ ./dma-sim -n 1 -D 0 -q 8 -p fifo -t 5 -S 1 -C -v
+  L vs X*R       0.076400 vs   0.076400  abs=0.000000  rel=-0.00%
+  U vs sum XiS   0.230555 vs   0.154000  abs=0.076555  rel=+49.71%
+  X=9.625/1000 R=7.9376 service=23.9538 excess=+7.9538 cycles  edges L=+0.000000 U=+0.000000  distinguishing grants=0
+  AMAT           2.522321 vs   1.995971  abs=0.526350  rel=+26.37%
+  CPU/1000     161.350000 vs 181.083267  abs=19.733267  rel=-10.90%
+  accesses=6454 misses=268 dirty=117 m=0.04152 d=0.43657 extra CPU cycles/access=+0.6754
+$ ./dma-sim -n 1 -D 0 -q 8 -p fifo -t 5 -S 2 -C -v
+  L vs X*R       0.085791 vs   0.085791  abs=0.000000  rel=+0.00%
+  U vs sum XiS   0.245077 vs   0.152800  abs=0.092277  rel=+60.39%
+  X=9.550/1000 R=8.9834 service=25.6626 excess=+9.6626 cycles  edges L=+0.000000 U=+0.000000  distinguishing grants=0
+  AMAT           2.685136 vs   2.033220  abs=0.651917  rel=+32.06%
+  CPU/1000     154.275000 vs 175.897275  abs=21.622275  rel=-12.29%
+  accesses=6171 misses=264 dirty=118 m=0.04278 d=0.44697 extra CPU cycles/access=+0.7968
+PASS all seeds, zero integrity failures. Mean [min, max]
+  X/1000 cycles  9.616667 [9.550000, 9.675000]
+  L              0.098218 [0.076400, 0.132463]
+  U              0.254522 [0.230555, 0.287934]
+  AMAT           2.753181 [2.522321, 3.052085]
+  CPU/1000       154.666667 [148.375000, 161.350000]
+$ ./dma-sim -n 8 -D 2 -q 2 -p fifo -t 5 -S 0 -C -v
+  L vs X*R       1.971061 vs   1.972644  abs=0.001583  rel=-0.08%
+  U vs sum XiS   0.990844 vs   0.644800  abs=0.346044  rel=+53.67%
+  X=40.300/1000 R=48.9490 service=24.5672 excess=+8.5672 cycles  edges L=-0.001583 U=+0.000785  distinguishing grants=319
+$ ./dma-sim -n 8 -D 2 -q 2 -p fifo -t 5 -S 1 -C -v
+  L vs X*R       1.969990 vs   1.972342  abs=0.002352  rel=-0.12%
+  U vs sum XiS   0.990972 vs   0.669600  abs=0.321372  rel=+47.99%
+  X=41.850/1000 R=47.1288 service=23.6864 excess=+7.6864 cycles  edges L=-0.002352 U=-0.000305  distinguishing grants=312
+$ ./dma-sim -n 8 -D 2 -q 2 -p fifo -t 5 -S 2 -C -v
+  L vs X*R       1.963788 vs   1.964311  abs=0.000523  rel=-0.03%
+  U vs sum XiS   0.989303 vs   0.643200  abs=0.346103  rel=+53.81%
+  X=40.200/1000 R=48.8635 service=24.6169 excess=+8.6169 cycles  edges L=-0.000523 U=-0.000295  distinguishing grants=307
+PASS all seeds, zero integrity failures. Mean [min, max]
+  X/1000 cycles  40.783333 [40.200000, 41.850000]
+  L              1.968280 [1.963788, 1.971061]
+  U              0.990373 [0.989303, 0.990972]
+$ ./dma-sim -n 8 -D 2 -q 2 -p priority -t 5 -S 0 -C -v
+  L vs X*R       1.972973 vs   1.968805  abs=0.004167  rel=+0.21%
+  U vs sum XiS   0.991487 vs   0.604000  abs=0.387487  rel=+64.15%
+  X=37.750/1000 R=52.1538 service=26.2095 excess=+10.2095 cycles  edges L=+0.004167 U=+0.002080  distinguishing grants=348
+$ ./dma-sim -n 8 -D 2 -q 2 -p priority -t 5 -S 1 -C -v
+  L vs X*R       1.973562 vs   1.974056  abs=0.000493  rel=-0.02%
+  U vs sum XiS   0.988399 vs   0.634800  abs=0.353599  rel=+55.70%
+  X=39.675/1000 R=49.7557 service=24.9173 excess=+8.9173 cycles  edges L=-0.000493 U=-0.000194  distinguishing grants=359
+$ ./dma-sim -n 8 -D 2 -q 2 -p priority -t 5 -S 2 -C -v
+  L vs X*R       1.967822 vs   1.968499  abs=0.000677  rel=-0.03%
+  U vs sum XiS   0.990542 vs   0.653600  abs=0.336942  rel=+51.55%
+  X=40.850/1000 R=48.1885 service=24.2469 excess=+8.2469 cycles  edges L=-0.000677 U=+0.000055  distinguishing grants=369
+PASS all seeds, zero integrity failures. Mean [min, max]
+  X/1000 cycles  39.425000 [37.750000, 40.850000]
+  L              1.971452 [1.967822, 1.973562]
+  U              0.990143 [0.988399, 0.991487]
+
+exit=0
+The largest absolute L - X*R was 0.00417 requests (about 0.21%).
+Replaying the intervals across the window edges explained all nine
+differences to within rounding. The full suite also passed again
+with make -s -j4 CC=gcc-13 test, including the shutdown watchdog.
+
+7.2 Direct timing probe, no tracing
+
+In clean copies with us=100 (default) and us=1000 (sensitivity check),
+for seeds s=0,1,2 and (n,d,q)=(1,0,8),(8,2,2), run sequentially.
+
+$ make -s clean
+$ make -s -j4 CC=gcc-13 CFLAGS='-std=c11 -O2 -Werror -pedantic' CPPFLAGS="-DCYCLE_MICROSECONDS=$us" tests/sleep_probe
+$ timeout 12 ./tests/sleep_probe -C -n "$n" -D "$d" -q "$q" -p fifo -S "$s" -t 5 > "$n-$s.csv" 2> "$n-$s.stderr"
+
+All 12 exits were zero, with no integrity failures. Each bus sleep target
+was checked against grant time plus the configured service cost. The probe
+sampled the monotonic clock on return from sleep, before memory access
+or reacquiring the queue mutex. CPU delay includes lock and wake-up time.
+The probe itself adds a small cost. The measurement windows were 40,000
+and 2,500 cycles respectively because warm-up is capped at half a run.
+
+Count is completed transfers. Late/tx is mean cycles late per transfer.
+Gap = observed U - nominal U. Remaining = gap - X times late/tx.
+CPU columns give number of complete batches, extra cycles per batch,
+measured and formula AMAT, AMAT error, actual and predicted accesses
+per 1,000 cycles. The predicted rate uses measured AMAT.
+
+us n S  count late/tx   U_obs  U_nom    gap   X*late remaining    L    X*R    batches extra/batch  AMAT formula   gap%  rate pred
+ 100 1 0   404  10.317  0.2660  0.1616  0.1044  0.1042 +0.00015  0.0860  0.0860   314   11.963  2.7623  2.0740 +33.19 157.05 173.54
+ 100 1 1   389   7.918  0.2327  0.1556  0.0771  0.0770 +0.00012  0.0778  0.0778   308   12.533  2.4888  1.9982 +24.55 162.68 182.19
+ 100 1 2   382  10.915  0.2572  0.1528  0.1044  0.1042 +0.00014  0.0804  0.0804   297   14.605  2.7196  2.0289 +34.04 154.93 174.84
+ 100 8 0  1603   8.836  0.9963  0.6412  0.3551  0.3541 +0.00105  1.9731  1.9742
+ 100 8 1  1583   9.127  0.9948  0.6332  0.3616  0.3612 +0.00037  1.9730  1.9728
+ 100 8 2  1575   9.322  0.9965  0.6300  0.3665  0.3671 -0.00054  1.9749  1.9768
+us n S  count late/tx   U_obs  U_nom    gap   X*late remaining    L    X*R    batches extra/batch  AMAT formula   gap%  rate pred
+1000 1 0    31   2.159  0.2236  0.1984  0.0252  0.0268 -0.00154  0.0668  0.0684    21    1.742  2.2006  2.0616  +6.74 194.80 192.29
+1000 1 1    25   1.054  0.1714  0.1600  0.0114  0.0105 +0.00086  0.0341  0.0341    23    1.460  1.8803  1.8235  +3.11 204.00 204.91
+1000 1 2    25   1.560  0.1720  0.1600  0.0120  0.0156 -0.00359  0.0489  0.0561    22    1.141  1.9307  1.8493  +4.40 204.40 202.81
+1000 8 0   143   1.418  0.9993  0.9152  0.0841  0.0811 +0.00302  1.9955  1.9903
+1000 8 1   142   1.604  0.9991  0.9088  0.0903  0.0911 -0.00081  1.9880  1.9881
+1000 8 2   144   1.418  0.9994  0.9216  0.0778  0.0817 -0.00389  1.9956  2.0048
+
+At 100 us, no-contention AMAT averaged 2.657 cycles versus 2.034 nominal.
+Bus lateness summed over completions and divided by accesses was 0.663,
+0.473 and 0.673 cycles per access. This explains most of the AMAT gaps
+of 0.688, 0.491 and 0.691. The rest includes dispatch time until grant
+and work after wake-up. A posted dirty victim occupies the bus ahead
+of the fill, even with one CPU. Its transfer is included in both costs.
+
+The CPU rate implies 0.605, 0.658 and 0.735 extra cycles per access
+(window/accesses - 3 - measured AMAT). Direct batch delay accounts for
+0.598, 0.593 and 0.700. Compute cost varies, a batch can straddle the
+window and the CPU must also resume after a fill. This reduces offered
+load. Late bus wake-ups increase latency and reduce maximum throughput,
+so the CPU count at saturation may shift.
+
+With eight CPUs and two DMA engines at 100 us, mean observed U was
+0.99588 versus 0.63480 predicted. Late wake-ups alone contributed
+0.36078. For all six default runs the remaining absolute difference
+was below 0.0011, consistent with window edges and work after wake-up.
+The nominal law substantially underestimates busy time on this host.
+
+At 1,000 us the AMAT error fell to 3.1–6.7% and the loaded utilisation
+gap to 0.078–0.090. This supports the sleep-error explanation, with
+only 25–31 no-contention transfers per seed. The smaller sample also
+makes edge effects and variation in compute cost more visible. Keep
+the clock scale fixed when comparing configurations. Treat the default
+runs as measurements of this host's wall-clock simulation.
+
+7.3 Negative controls
+
+$ ./dma-sim -C -v -n 8 -D 2 -q 2 -p fifo -t 5 -S 0 > raw.csv 2> raw.events
+
+The unmodified run passed validate(csv_text, trace_text, 8, 2, "fifo").
+In separate in-memory copies of the CSV, change only one Overall field,
+keeping the original trace. Both changes were detected as expected.
+
+1. Substitute mean_queueing_cycles for mean_residence_cycles. This
+   incorrectly includes time spent waiting outside the full queue.
+Caught mean_residence_cycles FAIL mean residence = 136.441, expected 43.681 ± 0.0010001
+
+2. Substitute 16 * transactions_per_1000_cycles / 1000 for observed
+   utilisation. This forces perfect nominal agreement despite late wakes.
+Caught bus_utilisation_fraction FAIL utilisation law residual = 0, expected 0.271514 ± 5.43804e-05
+
+8. Submission archive clean-build check
+
+Linux Mint 22.3 (Zena), x86_64, GCC 13.3.0. This check used the
+available Mint installation. The separate lab image has not been tested.
+The source archive was extracted into an empty directory.
+
+$ make clean
+$ make -j4 CC=gcc-13 CFLAGS='-std=c11 -O2 -Werror -pedantic'
+$ make test CC=gcc-13 CFLAGS='-std=c11 -O2 -Werror -pedantic'
+$ ./dma-sim -C -n 1 -D 0 -t 1 -S 0
+
+Build and full test suite passed. The smoke run exited zero with zero
+integrity failures. The one-slot shutdown test also passed.
