@@ -1,0 +1,12 @@
+/dma-sim
+/*.o
+/*.d
+/tests/bus_test
+/tests/cpu_test
+/tests/metrics_test
+/tests/queue_test
+/tests/memory_test
+/tests/memory_test_4
+/tests/memory_test_16
+/tests/*.o
+/tests/*.d
