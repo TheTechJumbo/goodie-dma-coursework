@@ -1,6 +1,6 @@
 ELE430  |  Unit and functional test log  |  26 December 2026
 Linux Mint 22.3, x86_64, Linux 6.14.0-37-generic, GCC 13.3.0, Python 3.12.3
-Candidate number pending (000000000 is the build placeholder).
+Candidate number 220140478. Saved log headers updated after collection. Measurements unchanged.
 The host field is redacted because it contains a username.
 
 1. Clean build and test suite
@@ -26,7 +26,7 @@ Warm-up, request intervals, occupancy, utilisation, AMAT and p95 tests passed.
 timeout 10 ./tests/bus_test
 Bus admission, posted write-back, fill completion, shutdown and seeded DMA tests passed.
 timeout 5 ./dma-sim -n 8 -D 2 -q 1 -t 1 -S 0
-ELE430 candidate=000000000 host=[redacted] started=2026-12-26 21:05:27 +0000
+ELE430 candidate=220140478 host=[redacted] started=2026-12-26 21:05:27 +0000
 Configuration n=8 D=2 q=1 p=priority t=1 s S=0 csv=off trace=off
 Overall
   integrity_failures                       0
@@ -168,7 +168,7 @@ this run. The build emitted no warnings. Full simulator stdout follows.
 $ make clean
 $ make CFLAGS='-std=c11 -O1 -g -fsanitize=thread' LDFLAGS='-fsanitize=thread'
 $ TSAN_OPTIONS=halt_on_error=1 timeout 10 setarch x86_64 -R ./dma-sim -n 8 -D 2 -q 2 -p priority -t 3 -S 42
-ELE430 candidate=000000000 host=[redacted] started=2026-12-26 21:05:34 +0000
+ELE430 candidate=220140478 host=[redacted] started=2026-12-26 21:05:34 +0000
 Configuration n=8 D=2 q=2 p=priority t=3 s S=42 csv=off trace=off
 Cycle=100 us warm-up limit=10000 cycles bus width=8 bytes wait states=6/6
 Memory=65536 bytes in 2 segments of 32768 bytes, cache=4096 bytes, line=64 bytes, word=4 bytes

@@ -1,4 +1,4 @@
-ELE430 candidate=000000000 host=[redacted] started=2026-12-26 23:06:00 +0000
+ELE430 candidate=220140478 host=[redacted] started=2026-12-26 23:06:00 +0000
 Configuration n=8 D=2 q=2 p=priority t=2 s S=42 csv=off trace=on
 Cycle=100 us warm-up limit=10000 cycles bus width=8 bytes wait states=6/6
 Memory=65536 bytes in 2 segments of 32768 bytes, cache=4096 bytes, line=64 bytes, word=4 bytes

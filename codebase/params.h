@@ -1,8 +1,8 @@
 #ifndef PARAMS_H
 #define PARAMS_H
 
-/* Replace with the nine-digit candidate number before submission. */
-#define CANDIDATE_NUMBER "220240478"
+/* Nine-digit candidate number for the run header. */
+#define CANDIDATE_NUMBER "220140478"
 
 /* Run-time option bounds and defaults from Section 2.10. */
 #define CPU_COUNT_MIN 1
