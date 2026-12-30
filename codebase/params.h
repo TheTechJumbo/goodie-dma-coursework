@@ -2,7 +2,7 @@
 #define PARAMS_H
 
 /* Replace with the nine-digit candidate number before submission. */
-#define CANDIDATE_NUMBER "000000000"
+#define CANDIDATE_NUMBER "220240478"
 
 /* Run-time option bounds and defaults from Section 2.10. */
 #define CPU_COUNT_MIN 1
